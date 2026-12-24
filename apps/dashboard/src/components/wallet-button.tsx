@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useTidePayWalletControls } from "@/components/wallet/privy-provider";
 import { WithdrawModal } from "@/components/wallet/withdraw-modal";
 import { useNearMerchant } from "@/hooks/use-near-merchant";
-import { bnbExplorerUrl, connectBnbSigner } from "@/lib/bnb/config";
+import { bnbExplorerUrl, connectEvmWallet } from "@/lib/bnb/config";
 import { NEAR_CONTRACT_ID, nearExplorerUrl } from "@/lib/near/config";
 import { shortAddress } from "@/lib/format";
 import type { WithdrawChain } from "@/lib/withdraw";
@@ -64,7 +64,7 @@ export function WalletButton({ size = "default" }: { size?: "default" | "sm" | "
     setBnbConnecting(true);
     setBnbError(null);
     try {
-      const { address } = await connectBnbSigner();
+      const { address } = await connectEvmWallet();
       setBnbAddress(address);
     } catch (err) {
       setBnbError(err instanceof Error ? err.message : "Failed to connect EVM wallet");

@@ -36,10 +36,7 @@ export function tryCreateBnbReader(): TidePayBnbClient | null {
   return new TidePayBnbClient(BNB_CONTRACT_ADDRESS, provider);
 }
 
-export async function connectBnbSigner(): Promise<{ address: string; signer: Signer; client: TidePayBnbClient }> {
-  if (!BNB_CONTRACT_ADDRESS) {
-    throw new Error("NEXT_PUBLIC_TIDEPAY_BNB_CONTRACT is not configured");
-  }
+export async function connectEvmWallet(): Promise<{ address: string; signer: Signer }> {
   const eth = (globalThis as unknown as { ethereum?: Eip1193Provider & { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> } }).ethereum;
   if (!eth) {
     throw new Error("No EVM wallet detected. Install MetaMask or a BNB-compatible wallet.");
@@ -74,6 +71,14 @@ export async function connectBnbSigner(): Promise<{ address: string; signer: Sig
   const provider = new BrowserProvider(eth);
   const signer = await provider.getSigner();
   const address = await signer.getAddress();
+  return { address, signer };
+}
+
+export async function connectBnbSigner(): Promise<{ address: string; signer: Signer; client: TidePayBnbClient }> {
+  if (!BNB_CONTRACT_ADDRESS) {
+    throw new Error("NEXT_PUBLIC_TIDEPAY_BNB_CONTRACT is not configured");
+  }
+  const { address, signer } = await connectEvmWallet();
   const client = new TidePayBnbClient(BNB_CONTRACT_ADDRESS, signer);
   return { address, signer, client };
 }
