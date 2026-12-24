@@ -22,18 +22,20 @@ export function parseNymProxyUrl(raw?: string): string | null {
 
 export async function fetchOverSocks(
   targetUrl: string,
-  agent: SocksProxyAgent,
+  agent: http.Agent,
   init: { method: string; headers: Record<string, string>; body?: Uint8Array },
 ): Promise<{ statusCode: number; statusMessage: string; headers: Record<string, string>; body: Uint8Array }> {
   const url = new URL(targetUrl);
   const transport = url.protocol === "https:" ? https : http;
+  // We don't decompress, so never ask for a compressed body (ethers sends accept-encoding: gzip).
+  const headers = Object.fromEntries(Object.entries(init.headers).filter(([k]) => k.toLowerCase() !== "accept-encoding"));
 
   return new Promise((resolve, reject) => {
     const req = transport.request(
       url,
       {
         method: init.method,
-        headers: init.headers,
+        headers,
         agent,
       },
       (res) => {

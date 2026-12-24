@@ -18,6 +18,12 @@ const ALLOWED_RPC_METHODS = new Set([
   "eth_sendRawTransaction",
 ]);
 
+export class NymRequiredError extends Error {
+  constructor() {
+    super("REQUIRE_NYM=1 but NYM_PROXY_URL is not set; refusing to forward over clearnet");
+  }
+}
+
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
   id: number | string | null;
@@ -51,6 +57,10 @@ export async function forwardBscRpc(
   nymProxyUrl = process.env.NYM_PROXY_URL?.trim(),
 ): Promise<{ status: number; data: unknown; transport: "nym-mixnet" | "direct" }> {
   const bodyStr = JSON.stringify(payload);
+
+  if (!nymProxyUrl && process.env.REQUIRE_NYM === "1") {
+    throw new NymRequiredError();
+  }
 
   if (!nymProxyUrl) {
     const res = await fetch(rpcUrl, {

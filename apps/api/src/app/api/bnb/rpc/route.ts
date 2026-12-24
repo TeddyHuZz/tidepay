@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { checkRateLimit, clientIp } from "@/lib/rate-limit";
-import { forwardBscRpc, parseRpcRequest } from "@/lib/nym-rpc";
+import { NymRequiredError, forwardBscRpc, parseRpcRequest } from "@/lib/nym-rpc";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -38,7 +38,8 @@ export async function POST(request: NextRequest) {
   try {
     const res = await forwardBscRpc(parsed.value);
     return json(res.data, res.status, { "X-TidePay-Transport": res.transport });
-  } catch {
+  } catch (err) {
+    if (err instanceof NymRequiredError) return json({ error: err.message }, 503);
     return json({ error: "BSC RPC / Nym mixnet unreachable" }, 502);
   }
 }

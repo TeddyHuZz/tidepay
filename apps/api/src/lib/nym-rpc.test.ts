@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forwardBscRpc, parseRpcRequest } from "./nym-rpc";
+import { NymRequiredError, forwardBscRpc, parseRpcRequest } from "./nym-rpc";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -11,6 +11,17 @@ describe("nym-rpc", () => {
     });
     expect(parseRpcRequest({ jsonrpc: "2.0", id: 1, method: "debug_traceTransaction" }).ok).toBe(false);
     expect(parseRpcRequest({ method: "eth_blockNumber" }).ok).toBe(false);
+  });
+
+  it("fails closed when REQUIRE_NYM=1 and no proxy is configured", async () => {
+    vi.stubEnv("REQUIRE_NYM", "1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(
+      forwardBscRpc({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }, "https://example.org", undefined),
+    ).rejects.toBeInstanceOf(NymRequiredError);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllEnvs();
   });
 
   it("forwards directly when NYM_PROXY_URL is unset and reports transport=direct", async () => {

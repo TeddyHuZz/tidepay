@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
+    "routing-report": "tsx src/routing-report.ts",
     "build": "tsc --noEmit",
     "test": "vitest run"
   },

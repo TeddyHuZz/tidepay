@@ -93,6 +93,10 @@ export function startBnbCrankFromEnv(): BnbCrankHandle | null {
   const nymProxyUrl = process.env.NYM_PROXY_URL?.trim();
   const pollIntervalMs = parseInt(process.env.BNB_POLL_INTERVAL_MS || "15000", 10);
 
+  if (process.env.REQUIRE_NYM === "1" && !nymProxyUrl) {
+    throw new Error("REQUIRE_NYM=1 but NYM_PROXY_URL is not set; refusing to poll BSC over clearnet");
+  }
+
   const { provider, mixnetEnabled } = createBnbProvider(rpcUrl, nymProxyUrl);
   const wallet = new Wallet(privateKey, provider);
   const client = new TidePayBnbClient(contractAddress, wallet);

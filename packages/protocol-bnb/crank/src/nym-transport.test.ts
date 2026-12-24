@@ -1,7 +1,27 @@
 import { describe, expect, it } from "vitest";
-import { createBnbProvider, createMixnetFetchRequest, parseNymProxyUrl } from "./nym-transport";
+import http from "node:http";
+import { gzipSync } from "node:zlib";
+import { createBnbProvider, createMixnetFetchRequest, fetchOverSocks, parseNymProxyUrl } from "./nym-transport";
 
 describe("nym-transport", () => {
+  it("never requests a compressed body, since fetchOverSocks does not decompress", async () => {
+    const server = http.createServer((req, res) => {
+      const body = JSON.stringify({ result: "ok" });
+      const gz = String(req.headers["accept-encoding"] ?? "").includes("gzip");
+      res.writeHead(200, gz ? { "content-encoding": "gzip" } : {});
+      res.end(gz ? gzipSync(body) : body);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as { port: number };
+    const res = await fetchOverSocks(`http://127.0.0.1:${port}/`, new http.Agent(), {
+      method: "POST",
+      headers: { "accept-encoding": "gzip", "content-type": "application/json" },
+      body: new TextEncoder().encode("{}"),
+    });
+    server.close();
+    expect(JSON.parse(Buffer.from(res.body).toString())).toEqual({ result: "ok" });
+  });
+
   it("accepts socks5h/socks5 proxy URLs and rejects invalid protocols", () => {
     expect(parseNymProxyUrl(undefined)).toBeNull();
     expect(parseNymProxyUrl("   ")).toBeNull();
