@@ -4,10 +4,11 @@
 
 # TidePay
 
-**The Non-Custodial Multi-Chain Recurring Subscription & Billing Engine for Solana & NEAR**
+**The Non-Custodial Multi-Chain Recurring Subscription & Billing Engine for Solana, NEAR & BNB Chain**
 
 [![Solana Devnet](https://img.shields.io/badge/Solana-Devnet-14F195?style=flat-square&logo=solana&logoColor=black)](https://explorer.solana.com/address/DfAycPzXuSu4EzqfAprZ11S8oQZ6nucuRniFNrNaK5CQ?cluster=devnet)
 [![NEAR Testnet](https://img.shields.io/badge/NEAR-Testnet-00EC97?style=flat-square&logo=near&logoColor=black)](https://testnet.nearblocks.io/address/tidepay-mw1rpoyp.tidepay-e2e-mw1rpm6j.testnet)
+[![BSC Testnet](https://img.shields.io/badge/BSC_Testnet-Zama_FHE-F0B90B?style=flat-square&logo=binance&logoColor=black)](https://testnet.bscscan.com/address/0xa0AcD1f79a4339D1Ff96bc0C9F133a98A973322e)
 [![Anchor 0.30+](https://img.shields.io/badge/Anchor-0.30+-blue?style=flat-square)](https://www.anchor-lang.com/)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16%20App%20Router-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
@@ -16,6 +17,41 @@
 [🌐 Live Landing](https://tidepay.vercel.app) • [📊 Merchant Console](https://app-tidepay.vercel.app) • [⚡ Actions & Intents API](https://api-tidepay.vercel.app) • [🚀 Deployment Guide](./DEPLOY.md) • [📑 Architecture & PRD](./docs/ARCHITECTURE_AND_PRD.md)
 
 </div>
+
+---
+
+## BNB Chain Privacy Hackathon 2026 Submission
+
+**Tracks Targeted:**
+1. **Zama — Confidential Onchain Finance** (BSC Testnet, Chain ID `97`)
+2. **NEAR Intents — Confidential Intents** (*Confidential Payments* category)
+3. **Nym — Network Privacy** (Opt-in SOCKS5 mixnet transport for keeper & BSC RPC proxy)
+
+**What was built:**
+Public on-chain subscriptions leak *who* subscribes to *what*, *how much* they pay, and *merchant MRR*. TidePay adds three complementary privacy layers on `feat/bnb-privacy`:
+1. **Zama FHE + ERC-7984 Confidential Billing (`packages/contracts-bnb`, `packages/sdk-bnb`, `packages/protocol-bnb/crank`, `/checkout/bnb/[planId]`):** Non-custodial ERC-7984 delegated pulls (`setOperator` + `confidentialTransferFrom`) on BSC Testnet where subscriber balances, per-cycle transfers, total paid, and merchant revenue stay FHE-encrypted (`euint64`) on-chain while settlements remain time-locked (`block.timestamp >= nextEpochTimestamp`) and selectively decryptable via EIP-712 (`@zama-fhe/relayer-sdk/web`).
+2. **NEAR Confidential Intents + BNB Rail (`apps/api/src/lib/near-intents.ts`, `/api/near/intents/tokens`):** Cross-chain private funding from BNB Chain, Solana, Ethereum, or Base through NEAR's TEE-secured private shard (`confidentiality: "basic" | "advanced"`).
+3. **Nym Mixnet Network Privacy (`packages/protocol-bnb/crank/src/nym-transport.ts`, `POST /api/bnb/rpc`):** Opt-in `NYM_PROXY_URL` (`socks5h://127.0.0.1:1080`) routing BSC Testnet keeper polling, `processEpoch` txs, and API RPC calls through `nym-socks5-client` to hide origin IP & timing metadata.
+
+**Prior-work disclosure:** TidePay existed prior to this hackathon as a Solana + NEAR subscription platform at commit [`938de9b`](https://github.com/TeddyHuZz/tidepay/commit/938de9b) (`wenfei` / `master`). Everything for Zama FHE (BSC Testnet), NEAR Confidential Intents, Nym mixnet transport, and Privy multi-chain wallet management was built on branch `feat/bnb-privacy`. [Diff against baseline](https://github.com/TeddyHuZz/tidepay/compare/938de9b...feat/bnb-privacy).
+
+### Live BSC Testnet Deployment & Verified E2E Run (`chainId: 97`)
+| Component / Step | Identifier / Transaction |
+| :--- | :--- |
+| **`TidePayConfidential`** | [`0xa0AcD1f79a4339D1Ff96bc0C9F133a98A973322e`](https://testnet.bscscan.com/address/0xa0AcD1f79a4339D1Ff96bc0C9F133a98A973322e) |
+| **`ConfidentialUSDC` (ERC-7984)** | [`0x0a57bd2EfA5214ad20D85E57E7233Edc4298C043`](https://testnet.bscscan.com/address/0x0a57bd2EfA5214ad20D85E57E7233Edc4298C043) |
+| 1. `createPlan` (60s cycle) | [`0xf6e1d842...ba2646be`](https://testnet.bscscan.com/tx/0xf6e1d842fedc11efe11291e9283f06721a8ae176e7ed13f57bbd4644ba2646be) |
+| 2. `mintTestnetCusdc` | [`0x687ab3ae...fd2988fb1`](https://testnet.bscscan.com/tx/0x687ab3ae39c5dde7538aa03cb435c560e55e81b94d67ab7bb7d3c43fd2988fb1) |
+| 3. `approveOperator` (ERC-7984) | [`0x2e8e4eef...71182b7`](https://testnet.bscscan.com/tx/0x2e8e4eefcdfbbec9af267579f35cfadca4da1094b0a238ebf014a631871182b7) |
+| 4. `subscribe` (Epoch 1) | [`0xda1b854e...84ae5ce`](https://testnet.bscscan.com/tx/0xda1b854ec9747167dd986145c18ec6de2776c605628adca3db1311c3584ae5ce) |
+| 5. Keeper `processEpoch` (Epoch 2, +61s) | [`0x64213cae...186f56ff`](https://testnet.bscscan.com/tx/0x64213cae37af280d141b5430735f4c8a58110d844546bfdc26becf65186f56ff) |
+| 6. `cancelSubscription` | [`0x307671d1...bf205c1`](https://testnet.bscscan.com/tx/0x307671d1a019c2fd320d725faba4a3dee7923a99bd101203766db86a8bf205c1) |
+
+### Try it (BNB Privacy Hackathon)
+1. **FHEVM Contract Tests:** `pnpm --filter @tidepay/contracts-bnb test` → `3 passed` (encrypted Epoch 0 + Epoch 2 keeper pull, ACL decryption boundaries, branchless insufficient-balance handling).
+2. **SDK, Crank, API & Dashboard Suites:** `pnpm --filter @tidepay/sdk-bnb test && pnpm --filter @tidepay/crank-bnb test && pnpm --filter api exec vitest run && pnpm --filter dashboard exec vitest run` → all pass.
+3. **Live BSC Testnet 60s E2E:** Set `BSC_TESTNET_PRIVATE_KEY`, `TIDEPAY_BNB_CONTRACT_ADDRESS`, and `BNB_CRANK_PRIVATE_KEY` in `.env.local` and run `./scripts/test-bnb-flow.sh`.
+4. **Nym Mixnet RPC Proxy:** Run `nym-socks5-client run`, set `NYM_PROXY_URL=socks5h://127.0.0.1:1080`, and check `GET http://localhost:3001/api/bnb/rpc` → `{"transport":"nym-mixnet","nymMixnetConfigured":true}`.
 
 ---
 

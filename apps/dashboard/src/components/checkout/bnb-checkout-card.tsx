@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Clock, Loader2, Lock, MoveRight, ShieldCheck } from "lucide-react";
+import { Clock, Eye, Loader2, Lock, MoveRight, ShieldCheck } from "lucide-react";
+import type { Signer } from "ethers";
 import type { BnbSubscriptionRecord, TidePayBnbClient } from "@tidepay/sdk-bnb";
 import { CheckoutShell } from "@/components/checkout/checkout-shell";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,8 @@ import {
   formatCipherHandle,
   tryCreateBnbReader,
 } from "@/lib/bnb/config";
+import { decryptBnbUint64 } from "@/lib/bnb/decrypt";
+import { formatUsdc } from "@/lib/chain/derive";
 import { formatCountdown, shortAddress } from "@/lib/format";
 import { intervalUnit } from "@/lib/types";
 
@@ -51,10 +54,13 @@ export function BnbCheckoutCard({
 }: BnbCheckoutCardProps) {
   const reader = useMemo(() => tryCreateBnbReader(), []);
   const [account, setAccount] = useState<string | null>(null);
+  const [signer, setSigner] = useState<Signer | null>(null);
   const [signerClient, setSignerClient] = useState<TidePayBnbClient | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [action, setAction] = useState<ActionState>({ status: "idle" });
   const [view, setView] = useState<BnbChainView | null>(null);
+  const [decrypted, setDecrypted] = useState<{ balance?: string; totalPaid?: string; planRevenue?: string }>({});
+  const [decryptingKey, setDecryptingKey] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -95,9 +101,11 @@ export function BnbCheckoutCard({
     setConnecting(true);
     setAction({ status: "idle" });
     try {
-      const { address, client } = await connectBnbSigner();
+      const { address, signer: nextSigner, client } = await connectBnbSigner();
       setAccount(address);
+      setSigner(nextSigner);
       setSignerClient(client);
+      setDecrypted({});
       setVersion((v) => v + 1);
     } catch (err) {
       setAction({
@@ -142,11 +150,45 @@ export function BnbCheckoutCard({
     return () => clearInterval(interval);
   }, [isSubscribed, isDue]);
 
+  const handleDecrypt = useCallback(
+    async (field: "balance" | "totalPaid" | "planRevenue", handle: string | undefined, targetContract: string) => {
+      if (!signer || !handle) return;
+      setDecryptingKey(field);
+      try {
+        const value = await decryptBnbUint64(handle, targetContract, signer);
+        setDecrypted((prev) => ({ ...prev, [field]: `${formatUsdc(value)} cUSDC` }));
+      } catch (err) {
+        setAction({
+          status: "error",
+          message: err instanceof Error ? err.message : "EIP-712 decryption failed",
+        });
+      } finally {
+        setDecryptingKey(null);
+      }
+    },
+    [signer],
+  );
+
   const ownerNotice = isOwner ? (
-    <p className="rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-xs text-warning">
-      Connected as plan merchant. Encrypted plan revenue handle:{" "}
-      <span className="font-mono">{formatCipherHandle(view?.encPlanRevenueHandle)}</span>
-    </p>
+    <div className="rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-xs text-warning flex items-center justify-between gap-2">
+      <span>
+        Connected as plan merchant. Encrypted plan revenue:{" "}
+        <strong className="font-mono">
+          {decrypted.planRevenue ?? formatCipherHandle(view?.encPlanRevenueHandle)}
+        </strong>
+      </span>
+      {signer && view?.encPlanRevenueHandle && !decrypted.planRevenue && (
+        <button
+          type="button"
+          disabled={decryptingKey === "planRevenue"}
+          onClick={() => void handleDecrypt("planRevenue", view.encPlanRevenueHandle, BNB_CONTRACT_ADDRESS)}
+          className="inline-flex items-center gap-1 rounded-md border border-warning/40 px-2 py-1 text-[11px] font-semibold hover:bg-warning/10 cursor-pointer shrink-0"
+        >
+          <Eye className="size-3" />
+          {decryptingKey === "planRevenue" ? "Decrypting…" : "Decrypt"}
+        </button>
+      )}
+    </div>
   ) : null;
 
   return (
@@ -187,9 +229,24 @@ export function BnbCheckoutCard({
           </div>
 
           <div className="rounded-xl border border-border bg-muted/20 p-4 flex flex-col gap-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Wallet cUSDC Ciphertext Handle</span>
-              <span className="font-mono text-foreground">{formatCipherHandle(view?.encBalanceHandle)}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground">Wallet cUSDC Balance</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-foreground">
+                  {decrypted.balance ?? formatCipherHandle(view?.encBalanceHandle)}
+                </span>
+                {signer && view?.encBalanceHandle && !/^0x0+$/.test(view.encBalanceHandle) && !decrypted.balance && (
+                  <button
+                    type="button"
+                    disabled={decryptingKey === "balance"}
+                    onClick={() => void handleDecrypt("balance", view.encBalanceHandle, tokenAddress)}
+                    className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold hover:bg-muted cursor-pointer"
+                  >
+                    <Eye className="size-2.5" />
+                    {decryptingKey === "balance" ? "Signing…" : "Decrypt"}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">ERC-7984 Operator Approved</span>
@@ -207,9 +264,24 @@ export function BnbCheckoutCard({
                   <span className="text-muted-foreground">Cycles Settled</span>
                   <span className="font-mono font-semibold text-foreground">{sub.cycleCount.toString()}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Encrypted Total Paid Handle</span>
-                  <span className="font-mono text-foreground">{formatCipherHandle(sub.encTotalPaidHandle)}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Encrypted Total Paid</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-foreground">
+                      {decrypted.totalPaid ?? formatCipherHandle(sub.encTotalPaidHandle)}
+                    </span>
+                    {signer && !/^0x0+$/.test(sub.encTotalPaidHandle) && !decrypted.totalPaid && (
+                      <button
+                        type="button"
+                        disabled={decryptingKey === "totalPaid"}
+                        onClick={() => void handleDecrypt("totalPaid", sub.encTotalPaidHandle, BNB_CONTRACT_ADDRESS)}
+                        className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-[10px] font-semibold hover:bg-muted cursor-pointer"
+                      >
+                        <Eye className="size-2.5" />
+                        {decryptingKey === "totalPaid" ? "Signing…" : "Decrypt"}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center justify-between pt-1 border-t border-border">
                   <span className="inline-flex items-center gap-1 text-muted-foreground">
