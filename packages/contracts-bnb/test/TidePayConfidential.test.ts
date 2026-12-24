@@ -152,7 +152,39 @@ describe("TidePayConfidential (Zama FHE + ERC-7984)", () => {
       tidePayAddr,
       merchant,
     );
-    expect(decryptedMerchantRev).to.equal(PLAN_AMOUNT - expectedFee);
+    expect(PLAN_AMOUNT - expectedFee).to.equal(decryptedMerchantRev);
+
+    const sub = await tidePay.getSubscription("tight-plan", subscriber.address);
+    // cycleCount counts billing attempts; whether a pull succeeded stays encrypted.
+    expect(sub.cycleCount).to.equal(2n);
+    const paid = await fhevm.userDecryptEuint(FhevmType.euint64, sub.encTotalPaid, tidePayAddr, subscriber);
+    expect(paid).to.equal(PLAN_AMOUNT);
+  });
+
+  it("limits decryption of a subscriber's total paid to subscriber and merchant, and allows resubscribe after cancel", async () => {
+    const { token, tidePay, merchant, subscriber, outsider } = await deployFixture();
+    const tidePayAddr = await tidePay.getAddress();
+    const tokenAddr = await token.getAddress();
+
+    await tidePay.connect(merchant).createPlan("acl-plan", "ACL", tokenAddr, PLAN_AMOUNT, INTERVAL, CRANK_BOUNTY);
+    await token.connect(subscriber).mintTestnet(subscriber.address, 50_000_000n);
+    await token.connect(subscriber).setOperator(tidePayAddr, BigInt(await time.latest()) + 86_400n);
+    await tidePay.connect(subscriber).subscribe("acl-plan");
+
+    const sub = await tidePay.getSubscription("acl-plan", subscriber.address);
+    const asMerchant = await fhevm.userDecryptEuint(FhevmType.euint64, sub.encTotalPaid, tidePayAddr, merchant);
+    expect(asMerchant).to.equal(PLAN_AMOUNT);
+    let outsiderFailed = false;
+    try {
+      await fhevm.userDecryptEuint(FhevmType.euint64, sub.encTotalPaid, tidePayAddr, outsider);
+    } catch {
+      outsiderFailed = true;
+    }
+    expect(outsiderFailed).to.equal(true);
+
+    await tidePay.connect(subscriber).cancelSubscription("acl-plan");
+    await tidePay.connect(subscriber).subscribe("acl-plan");
+    expect((await tidePay.getSubscription("acl-plan", subscriber.address)).active).to.equal(true);
   });
 
   it("rejects invalid plan parameters and unapproved operators", async () => {
