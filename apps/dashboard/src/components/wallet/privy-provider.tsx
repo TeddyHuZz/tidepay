@@ -25,7 +25,7 @@ const PRIVY_APP_ID =
 const ACTIVE_WALLET_STORAGE_KEY = "tidepay_active_solana_wallet";
 
 const solanaConnectors = toSolanaWalletConnectors({
-  shouldAutoConnect: true,
+  shouldAutoConnect: false,
 });
 
 export interface SolanaWalletOption {
@@ -190,7 +190,7 @@ function PrivySolanaBridge({ children }: { children: ReactNode }) {
   };
 
   const walletContextValue: WalletContextState = {
-    autoConnect: true,
+    autoConnect: false,
     wallets: [],
     wallet: solanaWallet
       ? ({
