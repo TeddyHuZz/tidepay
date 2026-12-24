@@ -13,6 +13,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { TidePayClient } from "@tidepay/sdk";
 import { TIDEPAY_PROGRAM_ID } from "@tidepay/types";
 import { startNearCrankFromEnv } from "@tidepay/crank-near";
+import { startBnbCrankFromEnv } from "@tidepay/crank-bnb";
 import * as fs from "fs";
 import * as path from "path";
 import * as http from "http";
@@ -227,6 +228,12 @@ if (process.argv[1] && process.argv[1].includes("crank")) {
       "[NEAR-CRANK] Disabled (set NEAR_CRANK_ACCOUNT_ID, NEAR_CRANK_PRIVATE_KEY, and TIDEPAY_NEAR_CONTRACT_ID to enable)",
     );
   }
+  const bnbHandle = startBnbCrankFromEnv();
+  if (!bnbHandle) {
+    console.log(
+      "[BNB-CRANK] Disabled (set BNB_CRANK_PRIVATE_KEY and TIDEPAY_BNB_CONTRACT_ADDRESS to enable)",
+    );
+  }
 
   // Lightweight HTTP health check server for free tier hosts (Render, Koyeb, etc.)
   const port = process.env.PORT || 8080;
@@ -237,6 +244,7 @@ if (process.argv[1] && process.argv[1].includes("crank")) {
         status: "ok",
         worker: "TidePay Keeper Crank",
         nearCrankEnabled: Boolean(nearHandle),
+        bnbCrankEnabled: Boolean(bnbHandle),
         uptimeSeconds: Math.floor(process.uptime()),
       })
     );
@@ -248,12 +256,14 @@ if (process.argv[1] && process.argv[1].includes("crank")) {
   process.on("SIGINT", () => {
     worker.stop();
     nearHandle?.stop();
+    bnbHandle?.stop();
     server.close();
     process.exit(0);
   });
   process.on("SIGTERM", () => {
     worker.stop();
     nearHandle?.stop();
+    bnbHandle?.stop();
     server.close();
     process.exit(0);
   });

@@ -2,6 +2,7 @@ packages:
   - "packages/*"
   - "packages/protocol/crank"
   - "packages/protocol-near/crank"
+  - "packages/protocol-bnb/crank"
   - "apps/*"
 
 allowBuilds:
@@ -10,6 +11,7 @@ allowBuilds:
   bufferutil: false
   esbuild: true
   keccak: true
+  secp256k1: true
   sharp: false
   unrs-resolver: false
   utf-8-validate: false

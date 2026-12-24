@@ -1,0 +1,27 @@
+{
+  "name": "@tidepay/crank-bnb",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/worker.ts",
+  "exports": {
+    ".": "./src/worker.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tidepay/sdk-bnb": "workspace:*",
+    "dotenv": "^16.4.5",
+    "ethers": "^6.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vitest": "^5.0.3"
+  }
+}
