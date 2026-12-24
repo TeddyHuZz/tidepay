@@ -132,6 +132,7 @@ export function PlanForm({
   const isNear = network === "near";
   const isBnb = network === "bnb";
   const token = TOKENS[isNear || isBnb ? "USDC" : tokenId];
+  const tokenSymbol = isBnb ? "cUSDC" : token.symbol;
   const crankBountyAmount = parseUsdc(token.renewalFee, token.decimals) ?? BigInt(0);
   const planIdValid = PLAN_ID_PATTERN.test(planId);
   const planIdError = planId !== "" && !planIdValid;
@@ -337,7 +338,7 @@ export function PlanForm({
           n={2}
           title="Plan details"
           current={step}
-          description={detailsValid ? `${planId} · ${price.trim()} ${token.symbol}` : undefined}
+          description={detailsValid ? `${planId} · ${price.trim()} ${tokenSymbol}` : undefined}
           idleDescription="Name your plan and set what subscribers pay."
           onChange={created ? undefined : () => setStep(2)}
         >
@@ -360,7 +361,7 @@ export function PlanForm({
 
           <div className="flex flex-wrap gap-4">
             <div className="flex min-w-40 flex-1 flex-col gap-2">
-              <Label htmlFor="plan-price">Price ({token.symbol})</Label>
+              <Label htmlFor="plan-price">Price ({tokenSymbol})</Label>
               <Input
                 id="plan-price"
                 inputMode="decimal"
@@ -373,9 +374,9 @@ export function PlanForm({
               />
               <p id="plan-price-hint" className={cn("text-xs", priceError ? "text-destructive" : "text-muted-foreground")}>
                 {priceTooLow
-                  ? isNear
+                  ? isNear || isBnb
                     ? "Price is too low to cover the protocol fee and the renewal fee."
-                    : `Price must be greater than the ${token.renewalFee} ${token.symbol} renewal fee.`
+                    : `Price must be greater than the ${token.renewalFee} ${tokenSymbol} renewal fee.`
                   : priceError
                     ? "Enter an amount greater than 0."
                     : `Up to ${token.decimals} decimal places.`}
@@ -390,10 +391,10 @@ export function PlanForm({
                 className={selectClass}
               >
                 {(Object.keys(TOKENS) as TokenId[])
-                  .filter((id) => !isNear || id === "USDC")
+                  .filter((id) => (!isNear && !isBnb) || id === "USDC")
                   .map((id) => (
                     <option key={id} value={id}>
-                      {isNear ? "USDC (NEAR demo)" : TOKENS[id].label}
+                      {isNear ? "USDC (NEAR demo)" : isBnb ? "cUSDC (BSC Testnet · ERC-7984 FHE)" : TOKENS[id].label}
                     </option>
                   ))}
               </select>
@@ -484,8 +485,8 @@ export function PlanForm({
             {[
               ["Network", networkLabel],
               ["Plan ID", planId || "—"],
-              ["Terms", `${price.trim() || "0.00"} ${token.symbol} every ${intervalPhrase}`],
-              ["You receive per cycle", netPayout === null ? "—" : `${netPayout} ${token.symbol}`],
+              ["Terms", `${price.trim() || "0.00"} ${tokenSymbol} every ${intervalPhrase}`],
+              ["You receive per cycle", netPayout === null ? "—" : `${netPayout} ${tokenSymbol}`],
             ].map(([k, v]) => (
               <div key={k} className="flex items-center justify-between gap-3">
                 <dt className="text-muted-foreground">{k}</dt>
@@ -545,7 +546,7 @@ export function PlanForm({
         <Card className="p-5 sm:p-6">
           <div className="text-sm text-muted-foreground">Terms so far</div>
           <div className="mt-2 text-3xl font-bold tracking-tight tabular-nums">
-            {priceNum === null ? "0.00" : price.trim()} {token.symbol}
+            {priceNum === null ? "0.00" : price.trim()} {tokenSymbol}
           </div>
           <div className="mt-1 text-sm text-muted-foreground">
             {step >= 3 && intervalValid ? `Every ${intervalPhrase}` : "Interval not chosen yet"}
@@ -555,13 +556,13 @@ export function PlanForm({
         <Card className="p-5 sm:p-6">
           <CardTitle className="mb-3 text-lg font-bold">Fees per renewal</CardTitle>
           <div className="flex flex-col gap-2 text-sm">
-            <Row k="Subscriber pays" v={priceNum === null ? "—" : `${price.trim()} ${token.symbol}`} />
-            <Row k="Network renewal fee" v={`− ${token.renewalFee} ${token.symbol}`} />
+            <Row k="Subscriber pays" v={priceNum === null ? "—" : `${price.trim()} ${tokenSymbol}`} />
+            <Row k="Network renewal fee" v={`− ${token.renewalFee} ${tokenSymbol}`} />
             <Row k="Protocol fee" v={`${protocolBps / 100}%${protocolFee ? ` (− ${protocolFee.toFixed(token.displayDecimals)})` : ""}`} />
             <div className="mt-1 flex items-center justify-between border-t pt-3 font-semibold">
               <span>You receive (approx.)</span>
               <span className="font-mono tabular-nums text-primary">
-                {netPayout === null ? "—" : `${netPayout} ${token.symbol}`}
+                {netPayout === null ? "—" : `${netPayout} ${tokenSymbol}`}
               </span>
             </div>
           </div>
