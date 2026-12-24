@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Clock, Loader2, MoveRight } from "lucide-react";
 import type { SubscriptionRecord } from "@tidepay/sdk-near";
 import { CheckoutShell } from "@/components/checkout/checkout-shell";
+import { ConfidentialIntentsPanel } from "@/components/checkout/confidential-intents-panel";
 import { CycleStepper } from "@/components/checkout/cycle-stepper";
 import { Button } from "@/components/ui/button";
 import { useNearSubscriber } from "@/hooks/use-near-subscriber";
@@ -466,6 +467,7 @@ export function NearCheckoutCard({ planId, merchant, name, priceUsdc, intervalSe
             )}
 
             {footerNotices}
+            <ConfidentialIntentsPanel recipient={accountId} requiredUsdc={totalDueUsdc} />
           </div>
         )}
       </div>
