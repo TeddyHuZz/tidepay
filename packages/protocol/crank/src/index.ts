@@ -246,6 +246,7 @@ if (process.argv[1] && process.argv[1].includes("crank")) {
         worker: "TidePay Keeper Crank",
         nearCrankEnabled: Boolean(nearHandle),
         bnbCrankEnabled: Boolean(bnbHandle),
+        nymMixnetEnabled: Boolean(process.env.NYM_PROXY_URL?.trim()),
         uptimeSeconds: Math.floor(process.uptime()),
       })
     );

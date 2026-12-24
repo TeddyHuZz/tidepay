@@ -1,5 +1,6 @@
-import { JsonRpcProvider, Wallet } from "ethers";
+import { Wallet } from "ethers";
 import { BSC_TESTNET_RPC_URL, TidePayBnbClient, type DueBnbSubscription } from "@tidepay/sdk-bnb";
+import { createBnbProvider } from "./nym-transport";
 
 export interface BnbCrankConfig {
   rpcUrl: string;
@@ -89,13 +90,16 @@ export function startBnbCrankFromEnv(): BnbCrankHandle | null {
   if (!privateKey || !contractAddress) return null;
 
   const rpcUrl = process.env.BSC_TESTNET_RPC_URL?.trim() || BSC_TESTNET_RPC_URL;
+  const nymProxyUrl = process.env.NYM_PROXY_URL?.trim();
   const pollIntervalMs = parseInt(process.env.BNB_POLL_INTERVAL_MS || "15000", 10);
 
-  const provider = new JsonRpcProvider(rpcUrl);
+  const { provider, mixnetEnabled } = createBnbProvider(rpcUrl, nymProxyUrl);
   const wallet = new Wallet(privateKey, provider);
   const client = new TidePayBnbClient(contractAddress, wallet);
   const worker = new BnbCrankWorker(client, pollIntervalMs);
 
-  console.log(`[BNB-CRANK] Started for ${contractAddress} on ${rpcUrl} (keeper ${wallet.address})`);
+  console.log(
+    `[BNB-CRANK] Started for ${contractAddress} on ${rpcUrl} (keeper ${wallet.address}, transport=${mixnetEnabled ? "nym-mixnet" : "direct"})`,
+  );
   return worker.start();
 }
