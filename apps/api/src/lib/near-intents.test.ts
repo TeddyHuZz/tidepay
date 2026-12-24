@@ -5,7 +5,7 @@ const valid = {
   originAsset: "nep141:sol-5ce3bf3a31af18be40ba30f721101b4341690186.omft.near",
   amount: "10000000",
   refundTo: "13QkxhNMrTPxoCkRdYdJ65tFuwXPhL5gLS2Z5Nr6gjRK",
-  recipient: "alice.testnet",
+  recipient: "alice.near",
 };
 
 afterEach(() => {
@@ -53,6 +53,7 @@ describe("parseQuoteInput", () => {
     ["number amount", { amount: 5 }],
     ["missing refundTo", { refundTo: " " }],
     ["bad recipient", { recipient: "Not A Account!" }],
+    ["testnet recipient (1Click is mainnet only)", { recipient: "alice.testnet" }],
     ["bad confidentiality", { confidentiality: "ultra" }],
     ["bad depositType", { depositType: "PRIVATE" }],
   ])("rejects %s", (_n, patch) => {
@@ -73,7 +74,7 @@ describe("1Click calls", () => {
     const sent = JSON.parse(init.body);
     expect(sent).toMatchObject({
       destinationAsset: NEAR_USDC_ASSET,
-      recipient: "alice.testnet",
+      recipient: "alice.near",
       recipientType: "DESTINATION_CHAIN",
       dry: false,
     });

@@ -19,9 +19,9 @@ interface ConfidentialIntentsPanelProps {
 }
 
 const TIERS: { id: ConfidentialityTier; label: string; desc: string }[] = [
-  { id: "basic", label: "Confidential (Basic)", desc: "Private NEAR shard execution, MEV-shielded routing" },
-  { id: "advanced", label: "Confidential (Advanced)", desc: "Enhanced privacy tier via TEE-backed private shard" },
-  { id: "public", label: "Standard (Public)", desc: "Standard 1Click cross-chain swap without private shard" },
+  { id: "basic", label: "Confidential (Basic)", desc: "The swap settles on the NEAR private shard instead of NEAR mainnet." },
+  { id: "advanced", label: "Confidential (Advanced)", desc: "Same private-shard settlement, advanced tier." },
+  { id: "public", label: "Standard (Public)", desc: "Standard 1Click swap that settles on NEAR mainnet." },
 ];
 
 export function ConfidentialIntentsPanel({ recipient, requiredUsdc }: ConfidentialIntentsPanelProps) {
@@ -33,6 +33,9 @@ export function ConfidentialIntentsPanel({ recipient, requiredUsdc }: Confidenti
   const [loadingTokens, setLoadingTokens] = useState(false);
   const [tier, setTier] = useState<ConfidentialityTier>("basic");
   const [amountInput, setAmountInput] = useState(requiredUsdc);
+  // 1Click settles on NEAR mainnet, so a .testnet checkout account cannot receive the swap output.
+  const [mainnetRecipient, setMainnetRecipient] = useState(recipient && !recipient.endsWith(".testnet") ? recipient : "");
+  const effectiveRecipient = mainnetRecipient.trim();
   const [refundTo, setRefundTo] = useState("");
   const [dryRun, setDryRun] = useState(true);
   const [quoting, setQuoting] = useState(false);
@@ -71,7 +74,7 @@ export function ConfidentialIntentsPanel({ recipient, requiredUsdc }: Confidenti
   const currentToken = tokens.find((t) => t.assetId === selectedAsset) ?? tokens[0];
 
   const handleQuote = async () => {
-    if (!recipient || !currentToken) return;
+    if (!effectiveRecipient || !currentToken) return;
     const smallest = decimalToSmallestUnits(amountInput, currentToken.decimals);
     if (!smallest) {
       setResult({ ok: false, status: 400, error: "Enter a valid positive amount" });
@@ -88,7 +91,7 @@ export function ConfidentialIntentsPanel({ recipient, requiredUsdc }: Confidenti
         originAsset: currentToken.assetId,
         amount: smallest,
         refundTo: refundTo.trim(),
-        recipient,
+        recipient: effectiveRecipient,
         confidentiality: tier,
         dry: dryRun,
       });
@@ -225,7 +228,7 @@ export function ConfidentialIntentsPanel({ recipient, requiredUsdc }: Confidenti
 
             <button
               type="button"
-              disabled={quoting || !recipient || !currentToken}
+              disabled={quoting || !effectiveRecipient || !currentToken}
               onClick={() => void handleQuote()}
               className="px-3.5 py-2 rounded-lg bg-foreground text-background font-semibold text-xs hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
             >
@@ -234,9 +237,22 @@ export function ConfidentialIntentsPanel({ recipient, requiredUsdc }: Confidenti
             </button>
           </div>
 
-          {!recipient && (
-            <p className="text-[11px] text-muted-foreground">Connect your NEAR wallet above to set the subscription recipient.</p>
-          )}
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-muted-foreground">Recipient (NEAR mainnet account)</span>
+            <input
+              type="text"
+              placeholder="you.near"
+              value={mainnetRecipient}
+              onChange={(e) => setMainnetRecipient(e.target.value)}
+              className="rounded-lg border border-border bg-background px-2.5 py-2 text-xs text-foreground font-mono"
+            />
+          </label>
+
+          <p className="text-[11px] text-muted-foreground">
+            Privacy scope: with a confidential mode the swap itself settles on the NEAR private shard. The deposit on the
+            origin chain and the payout on NEAR are still public transactions, so an observer may be able to pair them.
+            Quotes are priced on NEAR mainnet; the testnet subscription is funded separately.
+          </p>
 
           {result && (
             <div

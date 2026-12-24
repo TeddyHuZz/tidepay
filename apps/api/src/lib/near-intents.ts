@@ -55,6 +55,10 @@ export function parseQuoteInput(body: unknown): Validated<QuoteInput> {
     return { ok: false, error: "refundTo (origin-chain address) is required" };
   }
   const isNearDest = destAsset === NEAR_USDC_ASSET;
+  if (isNearDest && typeof recipient === "string" && recipient.endsWith(".testnet")) {
+    // 1Click settles on NEAR mainnet; testnet recipients come back as an opaque "Internal server error".
+    return { ok: false, error: "1Click delivers to NEAR mainnet; use a .near account as recipient (testnet accounts are not supported)" };
+  }
   const validRecipient =
     typeof recipient === "string" &&
     (isNearDest ? NEAR_ACCOUNT_RE.test(recipient) : NEAR_ACCOUNT_RE.test(recipient) || EVM_ADDRESS_RE.test(recipient));
