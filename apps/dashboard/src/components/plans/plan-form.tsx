@@ -44,8 +44,9 @@ import {
   BNB_PROTOCOL_FEE_BPS,
   bnbCheckoutUrl,
   bnbExplorerUrl,
-  connectBnbSigner,
 } from "@/lib/bnb/config";
+import { TidePayBnbClient } from "@tidepay/sdk-bnb";
+import { useTidePayWalletControls } from "@/components/wallet/privy-provider";
 import { INTERVALS, getInterval, intervalUnit, type IntervalId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -126,6 +127,7 @@ export function PlanForm({
   const [step, setStep] = useState(preselected ? 2 : 1);
   const [network, setNetwork] = useState<"solana" | "near" | "bnb">(initialNetwork);
   const { prepare, status: nearStatus, accountId: nearAccountId } = useNearMerchant();
+  const { getEvmSigner } = useTidePayWalletControls();
 
   const isNear = network === "near";
   const isBnb = network === "bnb";
@@ -162,9 +164,14 @@ export function PlanForm({
 
   async function createBnbPlan() {
     if (!formValid || amount === null) return;
+    if (!BNB_CONTRACT_ADDRESS) {
+      setSubmit({ status: "error", message: "NEXT_PUBLIC_TIDEPAY_BNB_CONTRACT is not configured" });
+      return;
+    }
     setSubmit({ status: "submitting" });
     try {
-      const { client: bnbClient } = await connectBnbSigner();
+      const { signer } = await getEvmSigner();
+      const bnbClient = new TidePayBnbClient(BNB_CONTRACT_ADDRESS, signer);
       const { txSignature } = await bnbClient.createPlan({
         planId,
         name: planId,
