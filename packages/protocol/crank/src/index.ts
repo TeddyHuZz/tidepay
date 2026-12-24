@@ -30,7 +30,7 @@ const DEFAULT_KEYPAIR_PATH = path.join(
 );
 
 function loadKeypair(): Keypair {
-  // 1. Direct env variable (ideal for Railway, Render, Fly.io, Docker)
+  // 1. Direct env variable (ideal for Railway, Fly.io, Docker)
   if (process.env.CRANK_SECRET_KEY) {
     try {
       const raw = process.env.CRANK_SECRET_KEY.trim();
@@ -236,7 +236,7 @@ if (process.argv[1] && process.argv[1].includes("crank")) {
     );
   }
 
-  // Lightweight HTTP health check server for free tier hosts (Render, Koyeb, etc.)
+  // Lightweight HTTP health check server for hosts that require one (Railway, Koyeb, etc.)
   const port = process.env.PORT || 8080;
   const server = http.createServer((_req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });

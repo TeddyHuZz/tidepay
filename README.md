@@ -28,10 +28,10 @@
 3. **Nym — Network Privacy** (Opt-in SOCKS5 mixnet transport for keeper & BSC RPC proxy)
 
 **What was built:**
-Public on-chain subscriptions leak *who* subscribes to *what*, *how much* they pay, and *merchant MRR*. TidePay adds three complementary privacy layers on `feat/bnb-privacy`:
+Public on-chain subscriptions expose payer balances, how much each payer has paid, merchant revenue (MRR), and whether a payment failed. TidePay adds three complementary privacy layers on `feat/bnb-privacy`. Plan prices and subscriber addresses stay public. See [what is encrypted and who can decrypt it](./docs/BNB_PRIVACY_SUBMISSION.md):
 1. **Zama FHE + ERC-7984 Confidential Billing (`packages/contracts-bnb`, `packages/sdk-bnb`, `packages/protocol-bnb/crank`, `/checkout/bnb/[planId]`):** Non-custodial ERC-7984 delegated pulls (`setOperator` + `confidentialTransferFrom`) on BSC Testnet where subscriber balances, per-cycle transfers, total paid, and merchant revenue stay FHE-encrypted (`euint64`) on-chain while settlements remain time-locked (`block.timestamp >= nextEpochTimestamp`) and selectively decryptable via EIP-712 (`@zama-fhe/relayer-sdk/web`).
-2. **NEAR Confidential Intents + BNB Rail (`apps/api/src/lib/near-intents.ts`, `/api/near/intents/tokens`):** Cross-chain private funding from BNB Chain, Solana, Ethereum, or Base through NEAR's TEE-secured private shard (`confidentiality: "basic" | "advanced"`).
-3. **Nym Mixnet Network Privacy (`packages/protocol-bnb/crank/src/nym-transport.ts`, `POST /api/bnb/rpc`):** Opt-in `NYM_PROXY_URL` (`socks5h://127.0.0.1:1080`) routing BSC Testnet keeper polling, `processEpoch` txs, and API RPC calls through `nym-socks5-client` to hide origin IP & timing metadata.
+2. **NEAR Confidential Intents (`apps/api/src/lib/near-intents.ts`, `/api/near/intents/tokens`):** Cross-chain funding of the NEAR rail from BNB Chain, Solana, Ethereum, or Base. With `confidentiality: "basic" | "advanced"` the swap settles on NEAR's private shard; the origin deposit and NEAR payout remain public. Live quotes: [`docs/evidence/near-confidential-quote.md`](./docs/evidence/near-confidential-quote.md).
+3. **Nym Mixnet Network Privacy (`packages/protocol-bnb/crank/src/nym-transport.ts`, `POST /api/bnb/rpc`):** Opt-in `NYM_PROXY_URL` (`socks5h://127.0.0.1:1080`) routing BSC Testnet keeper polling and `processEpoch` txs through `nym-socks5-client` to hide the keeper's origin IP. `REQUIRE_NYM=1` fails closed instead of falling back to clearnet. `pnpm --filter @tidepay/crank-bnb routing-report` produces a routing report (flows, source IP, bypass check, latency). Browser checkout traffic is not routed.
 
 **Prior-work disclosure:** TidePay existed prior to this hackathon as a Solana + NEAR subscription platform at commit [`938de9b`](https://github.com/TeddyHuZz/tidepay/commit/938de9b) (`wenfei` / `master`). Everything for Zama FHE (BSC Testnet), NEAR Confidential Intents, Nym mixnet transport, and Privy multi-chain wallet management was built on branch `feat/bnb-privacy`. [Diff against baseline](https://github.com/TeddyHuZz/tidepay/compare/938de9b...feat/bnb-privacy).
 
@@ -48,10 +48,11 @@ Public on-chain subscriptions leak *who* subscribes to *what*, *how much* they p
 | 6. `cancelSubscription` | [`0x307671d1...bf205c1`](https://testnet.bscscan.com/tx/0x307671d1a019c2fd320d725faba4a3dee7923a99bd101203766db86a8bf205c1) |
 
 ### Try it (BNB Privacy Hackathon)
-1. **FHEVM Contract Tests:** `pnpm --filter @tidepay/contracts-bnb test` → `3 passed` (encrypted Epoch 0 + Epoch 2 keeper pull, ACL decryption boundaries, branchless insufficient-balance handling).
+1. **FHEVM Contract Tests:** `pnpm --filter @tidepay/contracts-bnb test` → `4 passing` (encrypted Epoch 0 + Epoch 2 keeper pull, ACL decryption boundaries, branchless insufficient-balance handling).
 2. **SDK, Crank, API & Dashboard Suites:** `pnpm --filter @tidepay/sdk-bnb test && pnpm --filter @tidepay/crank-bnb test && pnpm --filter api exec vitest run && pnpm --filter dashboard exec vitest run` → all pass.
 3. **Live BSC Testnet 60s E2E:** Set `BSC_TESTNET_PRIVATE_KEY`, `TIDEPAY_BNB_CONTRACT_ADDRESS`, and `BNB_CRANK_PRIVATE_KEY` in `.env.local` and run `./scripts/test-bnb-flow.sh`.
-4. **Nym Mixnet RPC Proxy:** Run `nym-socks5-client run`, set `NYM_PROXY_URL=socks5h://127.0.0.1:1080`, and check `GET http://localhost:3001/api/bnb/rpc` → `{"transport":"nym-mixnet","nymMixnetConfigured":true}`.
+4. **Nym Routing Report:** with `nym-socks5-client` running, `NYM_PROXY_URL=socks5h://127.0.0.1:1080 pnpm --filter @tidepay/crank-bnb routing-report` writes `docs/evidence/nym-routing-report.md`.
+5. **Nym Mixnet RPC Proxy:** Run `nym-socks5-client run`, set `NYM_PROXY_URL=socks5h://127.0.0.1:1080`, and check `GET http://localhost:3001/api/bnb/rpc` → `{"transport":"nym-mixnet","nymMixnetConfigured":true}`.
 
 ---
 
@@ -253,11 +254,11 @@ tidepay/
 │   ├── start-crank-nym.sh       # Co-located nym-socks5-client + unified crank entrypoint
 │   ├── deploy-near-contract.sh  # Build & deploy NEAR WASM contract
 │   └── test-near-flow.sh        # Live NEAR Testnet end-to-end verification script
-├── Dockerfile.crank             # Render Docker image bundling nym-socks5-client + @tidepay/crank
+├── Dockerfile.crank             # Railway Docker image bundling nym-socks5-client + @tidepay/crank
 ├── docs/
 │   ├── ARCHITECTURE_AND_PRD.md  # Detailed technical architecture & PRD
 │   └── BNB_PRIVACY_HACKATHON_PLAN.md # BNB Chain Privacy Hackathon execution plan
-└── DEPLOY.md                    # Vercel (web/api/dashboard) & Render (unified crank) deployment guide
+└── DEPLOY.md                    # Vercel (web/api/dashboard) & Railway (unified crank) deployment guide
 ```
 
 > **Decoupled Architecture:** Applications in `apps/*` interact strictly through `@tidepay/sdk`, `@tidepay/sdk-near`, `@tidepay/sdk-bnb`, and `@tidepay/types`—never importing directly from `packages/protocol`, `packages/contracts-near`, or `packages/contracts-bnb`.
@@ -329,7 +330,7 @@ pnpm dev
 # Landing Page: http://localhost:3002
 ```
 
-For production deployment of `apps/web`, `apps/api`, and `apps/dashboard` on Vercel plus the unified Solana + NEAR keeper crank on Render, see [DEPLOY.md](./DEPLOY.md).
+For production deployment of `apps/web`, `apps/api`, and `apps/dashboard` on Vercel plus the unified Solana + NEAR keeper crank on Railway, see [DEPLOY.md](./DEPLOY.md).
 
 ### Running Test Suites
 

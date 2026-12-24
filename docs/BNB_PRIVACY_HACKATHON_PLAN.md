@@ -78,4 +78,4 @@ tidepay/
 6. Add opt-in SOCKS5 proxy transport (`NYM_PROXY_URL`) to `@tidepay/crank-bnb` and capture routing proof logs if Phases 1 & 2 are complete ahead of schedule.
 
 ### Phase 4 — Deployment & Submission (Before Jan 15, 2027)
-7. Deploy `TidePayConfidential` + `ConfidentialUSDC` to BSC Testnet (`chainId: 97`), record live tx hashes, update `README.md` with prior-work disclosure (`938de9b`), deploy Vercel/Render updates, publish X post + demo video, and submit on HackQuest.
+7. Deploy `TidePayConfidential` + `ConfidentialUSDC` to BSC Testnet (`chainId: 97`), record live tx hashes, update `README.md` with prior-work disclosure (`938de9b`), deploy Vercel/Railway updates, publish X post + demo video, and submit on HackQuest.
