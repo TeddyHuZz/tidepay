@@ -1,8 +1,10 @@
 import "@nomicfoundation/hardhat-toolbox";
 import "@fhevm/hardhat-plugin";
+import * as path from "path";
 import * as dotenv from "dotenv";
 import type { HardhatUserConfig } from "hardhat/config";
 
+dotenv.config({ path: path.resolve(__dirname, "../../.env.local") });
 dotenv.config();
 
 const BSC_TESTNET_RPC_URL =

@@ -19,6 +19,7 @@ import * as path from "path";
 import * as http from "http";
 import * as dotenv from "dotenv";
 
+dotenv.config({ path: path.resolve(__dirname, "../../../.env.local") });
 dotenv.config();
 
 const RPC_URL = process.env.SOLANA_RPC_URL || "https://api.devnet.solana.com";

@@ -1,6 +1,8 @@
+import * as path from "path";
 import * as dotenv from "dotenv";
 import { startBnbCrankFromEnv } from "./worker";
 
+dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env.local") });
 dotenv.config();
 
 const handle = startBnbCrankFromEnv();

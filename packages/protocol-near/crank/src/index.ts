@@ -1,5 +1,9 @@
-import "dotenv/config";
+import * as path from "path";
+import * as dotenv from "dotenv";
 import { startNearCrankFromEnv } from "./worker.js";
+
+dotenv.config({ path: path.resolve(import.meta.dirname, "../../../.env.local") });
+dotenv.config();
 
 const handle = startNearCrankFromEnv();
 if (!handle) {
