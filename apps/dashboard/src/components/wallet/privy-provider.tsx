@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PrivyProvider, usePrivy, useConnectWallet } from "@privy-io/react-auth";
 import {
   toSolanaWalletConnectors,
@@ -22,18 +22,113 @@ import {
 
 const PRIVY_APP_ID =
   process.env.NEXT_PUBLIC_PRIVY_APP_ID || "cmv19y55j00y60fkznnp0edbw";
+const ACTIVE_WALLET_STORAGE_KEY = "tidepay_active_solana_wallet";
 
 const solanaConnectors = toSolanaWalletConnectors({
   shouldAutoConnect: true,
 });
 
+export interface SolanaWalletOption {
+  address: string;
+  label: string;
+  isEmbedded: boolean;
+}
+
+interface TidePayWalletControls {
+  wallets: SolanaWalletOption[];
+  activeAddress: string | null;
+  activeLabel: string | null;
+  userEmail: string | null;
+  selectWallet: (address: string) => void;
+  connectAnotherWallet: () => void;
+}
+
+const WalletControlsContext = createContext<TidePayWalletControls>({
+  wallets: [],
+  activeAddress: null,
+  activeLabel: null,
+  userEmail: null,
+  selectWallet: () => {},
+  connectAnotherWallet: () => {},
+});
+
+export function useTidePayWalletControls() {
+  return useContext(WalletControlsContext);
+}
+
+function formatWalletLabel(wallet: unknown): { label: string; isEmbedded: boolean } {
+  const w = wallet as { walletClientType?: string; standardWallet?: { name?: string } };
+  const clientType = w.walletClientType;
+  if (clientType === "privy") return { label: "Privy Embedded", isEmbedded: true };
+  const rawName = w.standardWallet?.name || clientType || "Solana Wallet";
+  const label = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+  return { label, isEmbedded: false };
+}
+
 function PrivySolanaBridge({ children }: { children: ReactNode }) {
-  const { login, logout, authenticated, ready: privyReady } = usePrivy();
-  const { connectWallet } = useConnectWallet();
+  const { login, logout, authenticated, ready: privyReady, user } = usePrivy();
+  const { connectWallet } = useConnectWallet({
+    onSuccess: ({ wallet }) => {
+      if (wallet?.address && typeof window !== "undefined") {
+        window.localStorage.setItem(ACTIVE_WALLET_STORAGE_KEY, wallet.address);
+        setSelectedAddress(wallet.address);
+      }
+    },
+  });
   const { ready: walletsReady, wallets } = usePrivySolanaWallets();
   const { signTransaction: privySignTx } = useSignTransaction();
 
-  const solanaWallet = wallets[0] ?? null;
+  const [selectedAddress, setSelectedAddress] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem(ACTIVE_WALLET_STORAGE_KEY);
+  });
+
+  useEffect(() => {
+    if (wallets.length === 0) return;
+    if (selectedAddress && wallets.some((w) => w.address === selectedAddress)) return;
+    const external = wallets.find((w) => !formatWalletLabel(w).isEmbedded);
+    const fallback = (external ?? wallets[0]).address;
+    setSelectedAddress(fallback);
+  }, [wallets, selectedAddress]);
+
+  const solanaWallet = useMemo(() => {
+    if (wallets.length === 0) return null;
+    if (selectedAddress) {
+      const match = wallets.find((w) => w.address === selectedAddress);
+      if (match) return match;
+    }
+    return wallets[0];
+  }, [wallets, selectedAddress]);
+
+  const walletOptions: SolanaWalletOption[] = useMemo(
+    () =>
+      wallets.map((w) => {
+        const info = formatWalletLabel(w);
+        return { address: w.address, label: info.label, isEmbedded: info.isEmbedded };
+      }),
+    [wallets],
+  );
+
+  const activeInfo = solanaWallet ? formatWalletLabel(solanaWallet) : null;
+  const userEmail = user?.email?.address ?? user?.google?.email ?? null;
+
+  const selectWallet = (address: string) => {
+    setSelectedAddress(address);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(ACTIVE_WALLET_STORAGE_KEY, address);
+    }
+  };
+
+  const connectAnotherWallet = () => {
+    if (authenticated) {
+      connectWallet({
+        walletList: ["phantom", "solflare", "backpack"],
+        walletChainType: "solana-only",
+      });
+    } else {
+      login();
+    }
+  };
 
   const publicKey = useMemo(() => {
     if (!solanaWallet?.address) return null;
@@ -76,12 +171,16 @@ function PrivySolanaBridge({ children }: { children: ReactNode }) {
   }, [signTransaction]);
 
   const disconnect = async () => {
-    try {
-      if (solanaWallet) {
-        await solanaWallet.disconnect();
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(ACTIVE_WALLET_STORAGE_KEY);
+    }
+    setSelectedAddress(null);
+    for (const w of wallets) {
+      try {
+        await w.disconnect();
+      } catch {
+        // Ignore disconnect error
       }
-    } catch {
-      // Ignore disconnect error
     }
     try {
       await logout();
@@ -96,10 +195,7 @@ function PrivySolanaBridge({ children }: { children: ReactNode }) {
     wallet: solanaWallet
       ? ({
           adapter: {
-            name:
-              (solanaWallet as unknown as { walletClientType?: string }).walletClientType ||
-              solanaWallet.standardWallet?.name ||
-              "Solana Wallet",
+            name: activeInfo?.label || "Solana Wallet",
             url: "https://privy.io",
             icon: "",
             publicKey,
@@ -119,14 +215,7 @@ function PrivySolanaBridge({ children }: { children: ReactNode }) {
     disconnecting: false,
     select: () => {},
     connect: async () => {
-      if (authenticated) {
-        connectWallet({
-          walletList: ["phantom", "solflare", "backpack"],
-          walletChainType: "solana-only",
-        });
-      } else {
-        login();
-      }
+      connectAnotherWallet();
     },
     disconnect,
     sendTransaction,
@@ -139,25 +228,27 @@ function PrivySolanaBridge({ children }: { children: ReactNode }) {
   const walletModalContextValue = {
     visible: false,
     setVisible: (visible: boolean) => {
-      if (visible) {
-        if (authenticated) {
-          connectWallet({
-            walletList: ["phantom", "solflare", "backpack"],
-            walletChainType: "solana-only",
-          });
-        } else {
-          login();
-        }
-      }
+      if (visible) connectAnotherWallet();
     },
   };
 
   return (
-    <WalletContext.Provider value={walletContextValue}>
-      <WalletModalContext.Provider value={walletModalContextValue}>
-        {children}
-      </WalletModalContext.Provider>
-    </WalletContext.Provider>
+    <WalletControlsContext.Provider
+      value={{
+        wallets: walletOptions,
+        activeAddress: solanaWallet?.address ?? null,
+        activeLabel: activeInfo?.label ?? null,
+        userEmail,
+        selectWallet,
+        connectAnotherWallet,
+      }}
+    >
+      <WalletContext.Provider value={walletContextValue}>
+        <WalletModalContext.Provider value={walletModalContextValue}>
+          {children}
+        </WalletModalContext.Provider>
+      </WalletContext.Provider>
+    </WalletControlsContext.Provider>
   );
 }
 
@@ -173,7 +264,6 @@ export function PrivyAppProvider({ children }: { children: ReactNode }) {
           walletList: ["phantom", "solflare", "backpack"],
           showWalletLoginFirst: false,
         },
-        // Email and Google logins get an embedded Solana wallet, so no browser extension is needed.
         loginMethods: ["email", "google", "wallet"],
         embeddedWallets: {
           solana: { createOnLogin: "users-without-wallets" },
