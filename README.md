@@ -64,26 +64,29 @@ Traditional Web3 subscription implementations force users to lock upfront capita
 
 ### The TidePay Solution: Multi-Chain Non-Custodial Subscriptions
 
-TidePay unifies recurring billing across **Solana** and **NEAR** using native on-chain time-locks (`clock.unix_timestamp >= next_epoch_timestamp` on Solana; `block_timestamp >= next_epoch_timestamp_ns` on NEAR) and a shared permissionless keeper crank:
+TidePay unifies recurring billing across **Solana**, **NEAR**, and **BNB Smart Chain (Zama FHE)** using native on-chain time-locks (`clock.unix_timestamp >= next_epoch_timestamp` on Solana; `block_timestamp >= next_epoch_timestamp_ns` on NEAR; `block.timestamp >= nextEpochTimestamp` on BSC) and a shared permissionless keeper crank:
 
 1. **Solana — Delegated Pull Billing:** Subscribers authorize an SPL / Token-2022 delegation (`approve`) to the Program Authority PDA (`b"tidepay_auth"`). Funds remain in the subscriber's personal wallet until each billing epoch is due, then `transfer_checked` pulls the exact cycle amount.
-2. **NEAR — Prepaid NEP-141 & 1Click Intents:** Subscribers deposit epoch 0 plus prepaid cycles in a NEP-141 token (`ft_transfer_call`) or fund their NEAR account cross-chain via NEAR Intents 1Click. Unused prepaid balances remain immediately refundable on cancellation.
-3. **Checks-Effects-Interactions:** On both chains, state mutations (`cycle_count`, `next_epoch_timestamp` / `deposited_balance`) occur **before** external token transfer calls.
-4. **Checkout Distribution:** Share Solana plans as interactive **Solana Actions / Blinks** on X and [dial.to](https://dial.to), or send subscribers directly to hosted `/checkout/[planId]` and `/checkout/near/[planId]` pages.
-5. **Unified Keeper Crank Network:** `@tidepay/crank` settles both Solana due PDAs and NEAR active subscriptions (auto-discovered via `@tidepay/crank-near` RPC `view_state`) for a protocol-defined keeper bounty.
-6. **Clean On-Chain Exit:** Cancelling on Solana closes `SubscriptionRecord` and refunds ~0.0015 SOL rent lamports (`close = subscriber`). Cancelling on NEAR marks the subscription inactive and transfers remaining `deposited_balance` back to the subscriber.
+2. **NEAR — Prepaid NEP-141 & Confidential 1Click Intents:** Subscribers deposit epoch 0 plus prepaid cycles in a NEP-141 token (`ft_transfer_call`) or fund their NEAR account privately cross-chain via NEAR Confidential Intents (`confidentiality: "basic" | "advanced"`). Unused prepaid balances remain immediately refundable on cancellation.
+3. **BNB Chain (Zama FHE) — Confidential ERC-7984 Delegated Pull:** Subscribers approve `TidePayConfidential` as an ERC-7984 operator (`setOperator`) for `ConfidentialUSDC` (`cUSDC`). All balances, per-cycle transfers, total paid, and merchant revenue stay FHE-encrypted (`euint64`) on-chain and are selectively decryptable via EIP-712 (`@zama-fhe/relayer-sdk`).
+4. **Nym Mixnet Privacy (Opt-In):** `@tidepay/crank-bnb` and `POST /api/bnb/rpc` route BSC Testnet RPC traffic through `nym-socks5-client` (`NYM_PROXY_URL`) to shield origin IPs and timing metadata.
+5. **Checks-Effects-Interactions:** On all three chains, state mutations (`cycle_count`, `next_epoch_timestamp`) occur **before** external token transfer calls.
+6. **Checkout Distribution:** Share Solana plans as interactive **Solana Actions / Blinks** on X and [dial.to](https://dial.to), or send subscribers directly to hosted `/checkout/[planId]`, `/checkout/near/[planId]`, and `/checkout/bnb/[planId]` pages.
+7. **Unified Keeper Crank Network:** `@tidepay/crank` settles Solana due PDAs, NEAR active subscriptions (`@tidepay/crank-near`), and BSC Testnet FHE subscriptions (`@tidepay/crank-bnb`) for protocol-defined keeper bounties.
+8. **Clean On-Chain Exit:** Cancelling on Solana closes `SubscriptionRecord` and refunds ~0.0015 SOL rent lamports; cancelling on NEAR refunds remaining `deposited_balance`; cancelling on BNB halts future ERC-7984 operator pulls cleanly.
 
 ---
 
 ## 📊 Paradigm Comparison
 
-| Feature | Traditional Web2 (Stripe) | Custodial Web3 Escrow | TidePay (Solana) | TidePay (NEAR) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Billing Model** | Card Pull (Custodial) | Locked Escrow Vault | **Delegated SPL Pull (`approve`)** | **Prepaid NEP-141 Allowance** |
-| **Distribution** | Hosted Link | dApp Modal | **Solana Blinks & Hosted Checkout** | **Hosted Checkout & 1Click Intents** |
-| **Settlement** | Off-chain Batch | Admin Cron | **Permissionless Keeper (`0.05 USDC` bounty)** | **Permissionless Keeper (`crank_bounty`)** |
-| **Yield / Capital** | Merchant/Bank | Trapped in Protocol | **Stays in Subscriber Wallet** | **Stays Refundable Anytime** |
-| **Cancellation** | Support / Portal | Complex / Timelocked | **Closes PDA + Refunds SOL Rent** | **Instant Unused USDC Refund** |
+| Feature | Traditional Web2 (Stripe) | Custodial Web3 Escrow | TidePay (Solana) | TidePay (NEAR) | TidePay (BNB · Zama FHE) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Billing Model** | Card Pull (Custodial) | Locked Escrow Vault | **Delegated SPL Pull (`approve`)** | **Prepaid NEP-141 Allowance** | **Confidential ERC-7984 Pull (`setOperator`)** |
+| **On-Chain Privacy** | Private (Centralized) | Public | Public | **Confidential Intents (TEE Shard)** | **FHE Encrypted (`euint64`) + Nym Mixnet** |
+| **Distribution** | Hosted Link | dApp Modal | **Solana Blinks & Checkout** | **Hosted Checkout & 1Click Intents** | **Hosted Confidential Checkout** |
+| **Settlement** | Off-chain Batch | Admin Cron | **Permissionless Keeper** | **Permissionless Keeper** | **Permissionless Keeper (`processEpoch`)** |
+| **Yield / Capital** | Merchant/Bank | Trapped in Protocol | **Stays in Subscriber Wallet** | **Stays Refundable Anytime** | **Stays Encrypted in Subscriber Wallet** |
+| **Cancellation** | Support / Portal | Complex / Timelocked | **Closes PDA + Refunds SOL Rent** | **Instant Unused USDC Refund** | **Instant On-Chain Operator Stop** |
 
 ---
 
@@ -104,6 +107,14 @@ TidePay unifies recurring billing across **Solana** and **NEAR** using native on
 | **E2E Recorded Contract** | [`tidepay-mw1pwi6c.tidepay-e2e-mw1pwb5j.testnet`](https://testnet.nearblocks.io/address/tidepay-mw1pwi6c.tidepay-e2e-mw1pwb5j.testnet) | Verified end-to-end keeper settlement ([tx](https://testnet.nearblocks.io/txns/9uSdehPKCX6qFB3YzDzU2fkvVRTQuRrDaQjZrswy813M)) |
 | **Testnet USDC (NEP-141)** | `usdc.fakes.testnet` | 6-decimal faucet token with **Get test USDC** in checkout |
 | **Testnet RPC** | `https://test.rpc.fastnear.com` | FastNEAR Testnet JSON-RPC endpoint |
+
+### BNB Smart Chain Testnet (Chain ID 97 · Zama FHE)
+| Component | Identifier / Address | Details |
+| :--- | :--- | :--- |
+| **`TidePayConfidential`** | [`0xa0AcD1f79a4339D1Ff96bc0C9F133a98A973322e`](https://testnet.bscscan.com/address/0xa0AcD1f79a4339D1Ff96bc0C9F133a98A973322e) | Non-custodial ERC-7984 subscription engine with FHE encrypted balances & revenue |
+| **`ConfidentialUSDC` (`cUSDC`)** | [`0x0a57bd2EfA5214ad20D85E57E7233Edc4298C043`](https://testnet.bscscan.com/address/0x0a57bd2EfA5214ad20D85E57E7233Edc4298C043) | ERC-7984 confidential stablecoin with testnet faucet (`mintTestnet`) |
+| **Zama Coprocessor / ACL / KMS** | `0x24f6...e08` / `0x9Ada...c36` / `0x1F7C...dcB` | Official Zama FHEVM protocol contracts on BSC Testnet |
+| **Mixnet RPC Proxy** | `POST /api/bnb/rpc` | Opt-in Nym SOCKS5 mixnet proxy (`NYM_PROXY_URL`) for BSC Testnet RPC |
 
 ---
 
@@ -169,6 +180,39 @@ sequenceDiagram
     NearContract->>Customer: Refunds remaining deposited_balance in USDC
 ```
 
+### BNB Chain: Zama FHE + ERC-7984 Confidential Pull + Nym Mixnet
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Customer as Subscriber EVM Wallet
+    participant Checkout as /checkout/bnb/[planId]
+    participant FHEContract as TidePayConfidential (BSC Testnet)
+    participant cUSDC as ConfidentialUSDC (ERC-7984)
+    actor Merchant as Merchant EVM Wallet
+    participant Nym as Nym Mixnet (nym-socks5-client)
+    actor Keeper as @tidepay/crank-bnb
+
+    Note over Customer,cUSDC: 1. Non-Custodial Confidential Onboarding
+    Customer->>cUSDC: mintTestnet() / wrap cUSDC (encrypted euint64 balance)
+    Customer->>cUSDC: setOperator(TidePayConfidential, until)
+    Customer->>FHEContract: subscribe(planId)
+    FHEContract->>cUSDC: confidentialTransferFrom(Customer -> Merchant & Treasury)
+    FHEContract-->>Customer: Updates encrypted encTotalPaid & nextEpochTimestamp
+
+    Note over Keeper,FHEContract: 2. Private Network + Encrypted Epoch Renewal
+    loop Every Billing Epoch (block.timestamp >= nextEpochTimestamp)
+        Keeper->>Nym: processEpoch(planId, subscriber) via SOCKS5
+        Nym->>FHEContract: Relays tx without exposing keeper origin IP
+        FHEContract->>FHEContract: Advance nextEpochTimestamp & cycleCount (CEI)
+        FHEContract->>cUSDC: Encrypted split (Merchant + Treasury + Keeper Bounty)
+    end
+
+    Note over Customer,Merchant: 3. Selective Disclosure (EIP-712) & Cancel
+    Customer->>Checkout: Signs EIP-712 -> decrypts own cUSDC balance & total paid
+    Merchant->>Checkout: Signs EIP-712 -> decrypts own encrypted plan revenue
+    Customer->>FHEContract: cancelSubscription(planId)
+```
+
 ---
 
 ## 🧪 End-to-End Quickstart (60-Second Cycles)
@@ -190,25 +234,33 @@ Test the complete recurring billing lifecycle on either chain in under two minut
 ```
 tidepay/
 ├── apps/
-│   ├── dashboard/          # Next.js 16 App Router console, docs, & Solana/NEAR checkouts
-│   ├── api/                # Next.js 16 Solana Actions/Blinks, NEAR sponsor/Intents, & webhooks API
+│   ├── dashboard/          # Next.js 16 App Router console, docs, & Solana/NEAR/BNB checkouts
+│   ├── api/                # Next.js 16 Solana Actions/Blinks, NEAR Confidential Intents, & Nym BNB RPC proxy
 │   └── web/                # Marketing landing page & brand assets
 ├── packages/
 │   ├── protocol/           # Solana Anchor 0.30+ Rust program + unified keeper crank (@tidepay/crank)
 │   ├── contracts-near/     # NEAR Rust NEP-141 subscription contract + unit tests
 │   ├── protocol-near/crank # NEAR keeper discovery & e2e runner (@tidepay/crank-near)
+│   ├── contracts-bnb/      # Hardhat + Zama FHEVM + ERC-7984 Solidity contracts (BSC Testnet)
+│   ├── protocol-bnb/crank  # BSC Testnet keeper worker + Nym SOCKS5 mixnet transport (@tidepay/crank-bnb)
 │   ├── types/              # Shared Anchor IDL, TypeScript interfaces, & PDA constants
 │   ├── sdk/                # Solana TypeScript client library (@tidepay/sdk)
-│   └── sdk-near/           # NEAR TypeScript client library (@tidepay/sdk-near)
+│   ├── sdk-near/           # NEAR TypeScript client library (@tidepay/sdk-near)
+│   └── sdk-bnb/            # BNB Chain TypeScript client library (@tidepay/sdk-bnb)
 ├── scripts/
+│   ├── deploy-bnb-contract.sh   # Compile & deploy Zama FHE contracts to BSC Testnet
+│   ├── test-bnb-flow.sh         # Live BSC Testnet 60s E2E verification script
+│   ├── start-crank-nym.sh       # Co-located nym-socks5-client + unified crank entrypoint
 │   ├── deploy-near-contract.sh  # Build & deploy NEAR WASM contract
 │   └── test-near-flow.sh        # Live NEAR Testnet end-to-end verification script
+├── Dockerfile.crank             # Render Docker image bundling nym-socks5-client + @tidepay/crank
 ├── docs/
-│   └── ARCHITECTURE_AND_PRD.md  # Detailed technical architecture & PRD
+│   ├── ARCHITECTURE_AND_PRD.md  # Detailed technical architecture & PRD
+│   └── BNB_PRIVACY_HACKATHON_PLAN.md # BNB Chain Privacy Hackathon execution plan
 └── DEPLOY.md                    # Vercel (web/api/dashboard) & Render (unified crank) deployment guide
 ```
 
-> **Decoupled Architecture:** Applications in `apps/*` interact strictly through `@tidepay/sdk`, `@tidepay/sdk-near`, and `@tidepay/types`—never importing directly from `packages/protocol` or `packages/contracts-near`.
+> **Decoupled Architecture:** Applications in `apps/*` interact strictly through `@tidepay/sdk`, `@tidepay/sdk-near`, `@tidepay/sdk-bnb`, and `@tidepay/types`—never importing directly from `packages/protocol`, `packages/contracts-near`, or `packages/contracts-bnb`.
 
 ---
 
