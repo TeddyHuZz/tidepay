@@ -9,5 +9,11 @@ export default async function NewPlanPage({
   searchParams: Promise<{ network?: string }>;
 }) {
   const { network } = await searchParams;
-  return <PlanForm initialNetwork={network === "near" ? "near" : "solana"} preselected={network === "near" || network === "solana"} />;
+  const initialNetwork = network === "near" ? "near" : network === "bnb" ? "bnb" : "solana";
+  return (
+    <PlanForm
+      initialNetwork={initialNetwork}
+      preselected={network === "near" || network === "solana" || network === "bnb"}
+    />
+  );
 }

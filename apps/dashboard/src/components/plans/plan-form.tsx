@@ -38,6 +38,14 @@ import { describeNearError } from "@/lib/near/errors";
 import { toNearPlanId } from "@/lib/near/ids";
 import { waitFor } from "@/lib/near/wait";
 import { buildNearCreatePlanParams, nearNetPayout, nearPriceTooLow } from "@/lib/near/plan-args";
+import {
+  BNB_CONTRACT_ADDRESS,
+  BNB_CUSDC_ADDRESS,
+  BNB_PROTOCOL_FEE_BPS,
+  bnbCheckoutUrl,
+  bnbExplorerUrl,
+  connectBnbSigner,
+} from "@/lib/bnb/config";
 import { INTERVALS, getInterval, intervalUnit, type IntervalId } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -96,7 +104,7 @@ export function PlanForm({
   initialNetwork = "solana",
   preselected = false,
 }: {
-  initialNetwork?: "solana" | "near";
+  initialNetwork?: "solana" | "near" | "bnb";
   preselected?: boolean;
 }) {
   const router = useRouter();
@@ -116,16 +124,18 @@ export function PlanForm({
   const [submit, setSubmit] = useState<SubmitState>({ status: "idle" });
   const [tokenId, setTokenId] = useState<TokenId>("USDC");
   const [step, setStep] = useState(preselected ? 2 : 1);
-  const [network, setNetwork] = useState<"solana" | "near">(initialNetwork);
+  const [network, setNetwork] = useState<"solana" | "near" | "bnb">(initialNetwork);
   const { prepare, status: nearStatus, accountId: nearAccountId } = useNearMerchant();
 
   const isNear = network === "near";
-  const token = TOKENS[isNear ? "USDC" : tokenId];
+  const isBnb = network === "bnb";
+  const token = TOKENS[isNear || isBnb ? "USDC" : tokenId];
   const crankBountyAmount = parseUsdc(token.renewalFee, token.decimals) ?? BigInt(0);
   const planIdValid = PLAN_ID_PATTERN.test(planId);
   const planIdError = planId !== "" && !planIdValid;
   const amount = parseUsdc(price, token.decimals);
-  const priceTooLow = amount !== null && (isNear ? nearPriceTooLow(amount, crankBountyAmount) : amount <= crankBountyAmount);
+  const priceTooLow =
+    amount !== null && (isNear || isBnb ? nearPriceTooLow(amount, crankBountyAmount) : amount <= crankBountyAmount);
   const priceError = price !== "" && (amount === null || priceTooLow);
 
   const customNumber = parseInt(customCount, 10);
@@ -144,10 +154,32 @@ export function PlanForm({
     [client, publicKey, planId, planIdValid],
   );
 
-  function selectNetwork(next: "solana" | "near") {
+  function selectNetwork(next: "solana" | "near" | "bnb") {
     setNetwork(next);
-    if (next === "near") setTokenId("USDC"); // the NEAR demo token is the only option
+    if (next === "near" || next === "bnb") setTokenId("USDC");
     setSubmit({ status: "idle" });
+  }
+
+  async function createBnbPlan() {
+    if (!formValid || amount === null) return;
+    setSubmit({ status: "submitting" });
+    try {
+      const { client: bnbClient } = await connectBnbSigner();
+      const { txSignature } = await bnbClient.createPlan({
+        planId,
+        name: planId,
+        token: BNB_CUSDC_ADDRESS,
+        amount,
+        intervalSeconds: BigInt(intervalSeconds),
+        crankBounty: crankBountyAmount,
+      });
+      setSubmit({ status: "success", signature: txSignature });
+      toastSuccess(`Confidential BNB plan "${planId}" created!`, "Share the /checkout/bnb link with subscribers.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to create plan on BSC Testnet";
+      setSubmit({ status: "error", message });
+      toastError("Failed to create BNB plan", message);
+    }
   }
 
   async function createNearPlan() {
@@ -231,17 +263,17 @@ export function PlanForm({
   }
 
   const created = submit.status === "success";
-  const protocolBps = isNear ? NEAR_PROTOCOL_FEE_BPS : PROTOCOL_FEE_BPS;
+  const protocolBps = isNear ? NEAR_PROTOCOL_FEE_BPS : isBnb ? BNB_PROTOCOL_FEE_BPS : PROTOCOL_FEE_BPS;
   const priceNum = amount !== null && !priceError ? Number(price) : null;
   const protocolFee = priceNum === null ? null : (priceNum * protocolBps) / 10_000;
   const netPayout =
     priceNum === null
       ? null
-      : isNear
+      : isNear || isBnb
         ? formatUsdc(nearNetPayout(amount!, crankBountyAmount))
         : (priceNum - Number(token.renewalFee)).toFixed(token.displayDecimals);
   const detailsValid = planIdValid && amount !== null && !priceTooLow;
-  const networkLabel = isNear ? "NEAR Testnet" : "Solana Devnet";
+  const networkLabel = isNear ? "NEAR Testnet" : isBnb ? "BNB Testnet (Zama FHE)" : "Solana Devnet";
   const optionClass = (selected: boolean) =>
     cn(
       "h-11 min-w-24 flex-1 rounded-xl border px-3.5 text-sm font-medium outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer",
@@ -268,6 +300,7 @@ export function PlanForm({
               [
                 { id: "solana", label: "Solana Devnet" },
                 { id: "near", label: "NEAR Testnet" },
+                { id: "bnb", label: "BNB Testnet (Zama FHE)" },
               ] as const
             ).map((option) => (
               <button
@@ -284,7 +317,9 @@ export function PlanForm({
           <p className="text-xs text-muted-foreground">
             {isNear
               ? "Subscribers prepay renewals into the TidePay contract and get the unused balance back when they cancel."
-              : "Subscribers approve a one-time delegated allowance. Nothing is held in escrow."}
+              : isBnb
+                ? "Non-custodial ERC-7984 delegated pulls on BSC Testnet. Subscriber balances, transfers, and merchant revenue stay FHE-encrypted on-chain."
+                : "Subscribers approve a one-time delegated allowance. Nothing is held in escrow."}
           </p>
           <Button className="self-start rounded-xl" onClick={() => setStep(2)}>
             Continue to plan details
@@ -454,8 +489,8 @@ export function PlanForm({
           <div className="flex flex-wrap items-center gap-3">
             <Button
               className="rounded-xl"
-              disabled={!publicKey || !formValid || submit.status === "submitting" || created}
-              onClick={() => void (isNear ? createNearPlan() : createPlan())}
+              disabled={(!isBnb && !publicKey) || !formValid || submit.status === "submitting" || created}
+              onClick={() => void (isNear ? createNearPlan() : isBnb ? createBnbPlan() : createPlan())}
             >
               {submit.status === "submitting"
                 ? isNear && (nearStatus === "deriving" || nearStatus === "funding" || nearStatus === "registering")
@@ -463,13 +498,15 @@ export function PlanForm({
                   : "Creating plan…"
                 : isNear
                   ? "Create plan on NEAR Testnet"
-                  : "Create plan on Devnet"}
+                  : isBnb
+                    ? "Create confidential plan on BSC Testnet"
+                    : "Create plan on Devnet"}
             </Button>
             <Button asChild variant="outline" className="rounded-xl">
               <Link href="/plans">{created ? "Back to plans" : "Cancel"}</Link>
             </Button>
           </div>
-          {!publicKey && <p className="text-xs text-muted-foreground">Connect a wallet to create a plan.</p>}
+          {!isBnb && !publicKey && <p className="text-xs text-muted-foreground">Connect a wallet to create a plan.</p>}
           {submit.status === "error" && (
             <p role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-[13px] text-destructive">
               {submit.message}
@@ -479,7 +516,13 @@ export function PlanForm({
             <p role="status" className="rounded-md border border-success/30 bg-success-soft px-3 py-2 text-[13px] text-success">
               Plan created.{" "}
               <a
-                href={isNear ? nearExplorerUrl("address", submit.signature) : explorerUrl("tx", submit.signature)}
+                href={
+                  isNear
+                    ? nearExplorerUrl("address", submit.signature)
+                    : isBnb
+                      ? bnbExplorerUrl("tx", submit.signature)
+                      : explorerUrl("tx", submit.signature)
+                }
                 target="_blank"
                 rel="noreferrer"
                 className="underline"
@@ -522,7 +565,7 @@ export function PlanForm({
 
         <Card className="p-5 sm:p-6">
           <CardTitle className="mb-1 text-lg font-bold">{created ? "Share your plan" : "Share links"}</CardTitle>
-          {planIdValid && (isNear || planAddress) ? (
+          {planIdValid && (isNear || isBnb || planAddress) ? (
             <div className="mt-3 flex flex-col gap-4">
               {isNear ? (
                 <>
@@ -533,6 +576,20 @@ export function PlanForm({
                     copyLabel="Copy embed snippet"
                   />
                   <OutputField label="Contract" value={NEAR_CONTRACT_ID || "Set NEXT_PUBLIC_TIDEPAY_NEAR_CONTRACT"} copyLabel="Copy contract id" />
+                </>
+              ) : isBnb ? (
+                <>
+                  <OutputField label="Confidential checkout link" value={bnbCheckoutUrl(planId)} copyLabel="Copy checkout link" />
+                  <OutputField
+                    label="Embed snippet"
+                    value={`<iframe src="${bnbCheckoutUrl(planId)}" width="420" height="540"></iframe>`}
+                    copyLabel="Copy embed snippet"
+                  />
+                  <OutputField
+                    label="BSC Testnet Contract"
+                    value={BNB_CONTRACT_ADDRESS || "Set NEXT_PUBLIC_TIDEPAY_BNB_CONTRACT"}
+                    copyLabel="Copy contract address"
+                  />
                 </>
               ) : (
                 <>
